@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.db
+*.sqlite3
+local_app.db
+
+# Node / Frontend
+node_modules/
+.npm
+*.log
+npm-debug.log*
+
+# Environment secrets (manual ground rule: No real secrets in repository)
+.env
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

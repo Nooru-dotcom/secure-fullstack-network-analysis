@@ -1,0 +1,20 @@
+[Unit]
+Description=FastAPI Secure Backend Application
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/backend
+EnvironmentFile=/opt/backend/.env
+ExecStart=/opt/backend/venv/bin/uvicorn app.main:app --host 192.168.56.20 --port 8000 --proxy-headers --forwarded-allow-ips "*"
+Restart=always
+RestartSec=5
+
+# Sandboxing & security hardening
+ProtectSystem=full
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

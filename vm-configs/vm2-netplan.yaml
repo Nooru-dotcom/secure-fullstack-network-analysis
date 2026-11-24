@@ -1,0 +1,12 @@
+# Netplan configuration for VM2: bscs24056-api
+# File path: /etc/netplan/00-installer-config.yaml or 50-cloud-init.yaml
+# Ensure permissions: sudo chmod 600 /etc/netplan/*.yaml
+network:
+  version: 2
+  ethernets:
+    enp0s3:
+      dhcp4: true          # NAT adapter: Package downloads & internet
+    enp0s8:
+      dhcp4: false         # Host-only private lab network
+      addresses:
+        - 192.168.56.20/24 # Static IP for VM2 (Backend API + Database)
