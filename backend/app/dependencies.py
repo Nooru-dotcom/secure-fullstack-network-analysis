@@ -54,17 +54,35 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 
 def get_real_lab_ip() -> str:
     """
-    Finds real lab IP without requiring psutil.
+    Returns the IP this backend is reachable on (never 127.0.1.1):
+    1. LAB_IP from the environment, if set;
+    2. the IPv4 address of LAB_INTERFACE (VM2: the host-only adapter);
+    3. the address of the default-route interface (Docker: the container's
+       lab-net address). A UDP connect() sends no packet, it only asks the
+       kernel which source address it would use;
+    4. LAB_IP_FALLBACK.
     """
-    # Try reading from socket connection or fallback
+    if settings.LAB_IP:
+        return settings.LAB_IP
+
+    try:
+        import psutil
+        for addr in psutil.net_if_addrs().get(settings.LAB_INTERFACE, []):
+            if addr.family == socket.AF_INET:
+                return addr.address
+    except Exception:
+        pass
+
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        if ip.startswith("192.168.56."):
+        try:
+            s.connect(("192.0.2.1", 9))
+            ip = s.getsockname()[0]
+        finally:
+            s.close()
+        if ip and not ip.startswith("127."):
             return ip
     except Exception:
         pass
-    
+
     return settings.LAB_IP_FALLBACK

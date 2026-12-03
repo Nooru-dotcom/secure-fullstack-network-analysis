@@ -1,80 +1,125 @@
 import os
 import base64
+
+import bcrypt
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
+
 from jose import jwt, JWTError
-from passlib.context import CryptContext
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from app.config import settings
 
-# 1. Password Hashing (bcrypt)
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+BCRYPT_ROUNDS = 12
+
 
 def hash_password(password: str) -> str:
-    """Hash plaintext password with bcrypt."""
-    return pwd_context.hash(password)
+    # bcrypt generates a random salt per password and stores it inside the hash.
+    return bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    ).decode("utf-8")
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify plaintext password against bcrypt hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(
+            plain_password.encode("utf-8"),
+            hashed_password.encode("utf-8")
+        )
+    except ValueError:
+        # Malformed stored hash or over-long password: treat as a failed login.
+        return False
 
-# 2. JWT Authentication
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Sign and create JWT with short expiration."""
+
+def create_access_token(
+    data: dict,
+    expires_delta: Optional[timedelta] = None
+) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc)})
-    encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
-    return encoded_jwt
+    now = datetime.now(timezone.utc)
+    expire = now + (
+        expires_delta
+        or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
+
+    to_encode.update({
+        "exp": expire,
+        "iat": now
+    })
+
+    return jwt.encode(
+        to_encode,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM
+    )
+
 
 def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
-    """Decode and verify JWT."""
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        return payload
+        return jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM]
+        )
     except JWTError:
         return None
 
-# 3. Field-Level AES-256-GCM Encryption / Decryption at rest
+
 def _get_aes_key() -> bytes:
-    try:
-        return bytes.fromhex(settings.AES_KEY_HEX)
-    except Exception:
-        # Fallback pad or hash if key format is raw string
-        raw = settings.AES_KEY_HEX.encode()
-        if len(raw) < 32:
-            return raw.ljust(32, b'0')
-        return raw[:32]
+    key = bytes.fromhex(settings.AES_KEY_HEX)
+
+    if len(key) != 32:
+        raise RuntimeError("AES-256-GCM requires an exactly 32-byte key.")
+
+    return key
+
 
 def encrypt_sensitive_field(plaintext: str) -> str:
-    """
-    Encrypts sensitive data using AES-256-GCM authenticated cipher.
-    Storage format: Base64( 12-byte IV + Ciphertext + 16-byte Auth Tag )
-    """
     if not plaintext:
         return ""
-    key = _get_aes_key()
-    aesgcm = AESGCM(key)
-    iv = os.urandom(12)  # 96-bit nonce/IV recommended for GCM
-    ciphertext = aesgcm.encrypt(iv, plaintext.encode('utf-8'), None)
-    # Combine IV + ciphertext (tag is appended to ciphertext by AESGCM)
-    encrypted_payload = iv + ciphertext
-    return base64.b64encode(encrypted_payload).decode('utf-8')
+
+    aesgcm = AESGCM(_get_aes_key())
+    nonce = os.urandom(12)
+
+    ciphertext = aesgcm.encrypt(
+        nonce,
+        plaintext.encode("utf-8"),
+        None
+    )
+
+    return base64.b64encode(nonce + ciphertext).decode("utf-8")
+
 
 def decrypt_sensitive_field(encrypted_b64: str) -> str:
-    """
-    Decrypts AES-256-GCM encrypted field at rest.
-    Verifies authenticity before releasing decrypted plaintext.
-    """
     if not encrypted_b64:
         return ""
+
     try:
-        key = _get_aes_key()
-        aesgcm = AESGCM(key)
-        raw_data = base64.b64decode(encrypted_b64.encode('utf-8'))
-        iv = raw_data[:12]
+        raw_data = base64.b64decode(
+            encrypted_b64.encode("utf-8"),
+            validate=True
+        )
+
+        if len(raw_data) < 28:
+            raise ValueError("Encrypted payload is too short.")
+
+        nonce = raw_data[:12]
         ciphertext_and_tag = raw_data[12:]
-        decrypted_bytes = aesgcm.decrypt(iv, ciphertext_and_tag, None)
-        return decrypted_bytes.decode('utf-8')
-    except Exception as e:
-        return f"[Decryption Error: {str(e)}]"
+
+        aesgcm = AESGCM(_get_aes_key())
+
+        plaintext = aesgcm.decrypt(
+            nonce,
+            ciphertext_and_tag,
+            None
+        )
+
+        return plaintext.decode("utf-8")
+
+    except Exception as exc:
+        raise ValueError(
+            "Sensitive field decryption failed. Check the encryption key "
+            "and stored data integrity."
+        ) from exc

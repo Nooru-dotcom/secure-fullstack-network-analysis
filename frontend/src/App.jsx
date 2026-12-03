@@ -1,5 +1,15 @@
 import React, { useState, useEffect } from 'react';
 
+// Every API response is {status, message, data}. A response that is not JSON
+// (for example an Nginx 429 or 502 page) becomes an empty object.
+const readJson = async (res) => {
+  try {
+    return await res.json();
+  } catch {
+    return {};
+  }
+};
+
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -14,7 +24,7 @@ export default function App() {
 
   // Form states
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
-  const [registerForm, setRegisterForm] = useState({ username: '', email: '', password: '', role: 'user' });
+  const [registerForm, setRegisterForm] = useState({ username: '', email: '', password: '' });
   const [passwordForm, setPasswordForm] = useState({ old_password: '', new_password: '' });
   const [records, setRecords] = useState([]);
   const [auditData, setAuditData] = useState(null);
@@ -44,11 +54,11 @@ export default function App() {
     try {
       const res = await fetch('/api/v1/health');
       if (res.ok) {
-        const data = await res.json();
-        setHealth(data);
+        const body = await res.json();
+        setHealth(body.data);
       }
     } catch {
-      setHealth(prev => prev ? { ...prev, database_connected: false, status: 'offline' } : null);
+      setHealth(prev => prev ? { ...prev, database_connected: false } : null);
     }
   };
 
@@ -56,8 +66,8 @@ export default function App() {
     try {
       const res = await fetch('/api/v1/auth/me');
       if (res.ok) {
-        const user = await res.json();
-        setCurrentUser(user);
+        const body = await res.json();
+        setCurrentUser(body.data);
         loadRecords();
       } else {
         setCurrentUser(null);
@@ -73,8 +83,8 @@ export default function App() {
     try {
       const res = await fetch('/api/v1/records');
       if (res.ok) {
-        const data = await res.json();
-        setRecords(data);
+        const body = await res.json();
+        setRecords(body.data);
       }
     } catch (e) {
       console.error(e);
@@ -89,14 +99,14 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(loginForm)
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (res.ok) {
-        showToast(`Authenticated as ${data.user.username}. Session sealed in HttpOnly cookie.`, 'success');
+        showToast(`Authenticated as ${data.data.username}. Session sealed in HttpOnly cookie.`, 'success');
         checkAuth();
       } else if (res.status === 429) {
         showToast('HTTP 429: Nginx Rate Limit Exceeded (5 req/min burst=3 triggered)!', 'error');
       } else {
-        showToast(data.detail || 'Authentication rejected.', 'error');
+        showToast(data.message || 'Authentication rejected.', 'error');
       }
     } catch {
       showToast('Connection to backend API failed.', 'error');
@@ -111,12 +121,12 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(registerForm)
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (res.ok) {
         showToast('Identity registered with Bcrypt hash. Please sign in.', 'success');
         setAuthMode('login');
       } else {
-        showToast(data.detail || 'Registration failed.', 'error');
+        showToast(data.message || 'Registration failed.', 'error');
       }
     } catch {
       showToast('Network error during registration.', 'error');
@@ -144,11 +154,27 @@ export default function App() {
         loadRecords();
         setActiveTab('records');
       } else {
-        const err = await res.json();
-        showToast(err.detail || 'Failed to persist record.', 'error');
+        const err = await readJson(res);
+        showToast(err.message || 'Failed to persist record.', 'error');
       }
     } catch {
       showToast('Error communicating with database.', 'error');
+    }
+  };
+
+  const handleDeleteRecord = async (id) => {
+    if (!window.confirm(`Permanently delete record ${id}?`)) return;
+    try {
+      const res = await fetch(`/api/v1/admin/records/${id}`, { method: 'DELETE' });
+      const data = await readJson(res);
+      if (res.ok) {
+        showToast(data.message || 'Record deleted.', 'success');
+        loadRecords();
+      } else {
+        showToast(data.message || `Delete failed (HTTP ${res.status}).`, 'error');
+      }
+    } catch {
+      showToast('Network error during delete.', 'error');
     }
   };
 
@@ -160,8 +186,8 @@ export default function App() {
         return;
       }
       if (res.ok) {
-        const data = await res.json();
-        setAuditData(data);
+        const body = await res.json();
+        setAuditData(body.data);
         setActiveTab('audit');
       }
     } catch {
@@ -172,17 +198,17 @@ export default function App() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/v1/auth/change-password', {
-        method: 'POST',
+      const res = await fetch('/api/v1/auth/password', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(passwordForm)
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (res.ok) {
         showToast('Password updated with fresh Bcrypt hash!', 'success');
         setPasswordForm({ old_password: '', new_password: '' });
       } else {
-        showToast(data.detail || 'Password change failed.', 'error');
+        showToast(data.message || 'Password change failed.', 'error');
       }
     } catch {
       showToast('Network error during password change.', 'error');
@@ -407,7 +433,7 @@ export default function App() {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Master Password</label>
+                    <label className="form-label">Master Password (minimum 8 characters)</label>
                     <input 
                       type="password" 
                       required 
@@ -415,17 +441,6 @@ export default function App() {
                       value={registerForm.password}
                       onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                     />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Assigned Authorization Role</label>
-                    <select 
-                      className="form-select"
-                      value={registerForm.role}
-                      onChange={(e) => setRegisterForm({ ...registerForm, role: e.target.value })}
-                    >
-                      <option value="user">User (Standard Access)</option>
-                      <option value="admin">Administrator (Forensics Audit Privilege)</option>
-                    </select>
                   </div>
                   <button type="submit" className="btn-red" style={{ marginTop: '10px' }}>
                     Commit Identity to Store
@@ -512,7 +527,7 @@ export default function App() {
                   <div>
                     <h3 style={{ fontFamily: 'Manrope', fontSize: '1.25rem', fontWeight: 800 }}>Stored Student Records</h3>
                     <p style={{ fontSize: '0.8rem', color: '#a1a1aa' }}>
-                      Decrypted from AES-256-GCM ciphertexts by the backend layer upon authenticated request.
+                      Decrypted from AES-256-GCM ciphertexts by the backend. You see the records you submitted; an admin sees all.
                     </p>
                   </div>
                   <button onClick={loadRecords} className="btn-ghost">
@@ -530,12 +545,13 @@ export default function App() {
                         <th>Emergency Phone</th>
                         <th>Department</th>
                         <th>Submitted By</th>
+                        {currentUser.role === 'admin' && <th>Admin</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {records.length === 0 ? (
                         <tr>
-                          <td colSpan="6" style={{ textAlign: 'center', padding: '36px', color: '#71717a', fontFamily: 'JetBrains Mono', fontSize: '0.8rem' }}>
+                          <td colSpan={currentUser.role === 'admin' ? 7 : 6} style={{ textAlign: 'center', padding: '36px', color: '#71717a', fontFamily: 'JetBrains Mono', fontSize: '0.8rem' }}>
                             No records enrolled. Navigate to "Encrypted Intake" to submit.
                           </td>
                         </tr>
@@ -548,6 +564,13 @@ export default function App() {
                             <td><span className="chip chip-green">{r.phone}</span></td>
                             <td>{r.department}</td>
                             <td style={{ color: '#71717a', fontFamily: 'JetBrains Mono', fontSize: '0.78rem' }}>{r.submitted_by}</td>
+                            {currentUser.role === 'admin' && (
+                              <td>
+                                <button onClick={() => handleDeleteRecord(r.id)} className="btn-ghost" style={{ fontSize: '0.74rem', padding: '4px 10px' }}>
+                                  Delete
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         ))
                       )}
@@ -739,7 +762,7 @@ export default function App() {
                         <tr>
                           <th>Username</th>
                           <th>Role</th>
-                          <th>Stored Bcrypt Password Hash</th>
+                          <th>Stored Bcrypt Password Hash (redacted by the API)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -786,7 +809,7 @@ export default function App() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">New Password (minimum 6 characters)</label>
+                      <label className="form-label">New Password (minimum 8 characters)</label>
                       <input 
                         type="password" 
                         required 
