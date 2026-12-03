@@ -1,29 +1,31 @@
+# Private environment files
+.env
+.env.*
+!.env.example
+backend/.env
+
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-ENV/
-*.db
 *.sqlite3
-local_app.db
+*.db
+.venv/
+venv/
 
-# Node / Frontend
+# Node
 node_modules/
-.npm
+
+# Generated frontend
+frontend/dist/
+
+# Certificates and private keys
+certs/*.key
+certs/*.pem
+certs/*.crt
+
+# Logs
 *.log
-npm-debug.log*
 
-# Environment secrets (manual ground rule: No real secrets in repository)
-.env
-!.env.example
-
-# OS / Editor
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-*.swp
+# Local backups
+backups/
+*.before_role_fix

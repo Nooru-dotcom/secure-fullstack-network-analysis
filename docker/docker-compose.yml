@@ -1,42 +1,49 @@
-version: '3.8'
+# Part 5: the same three tiers as containers on the Docker VM (192.168.56.30).
+# All credentials and keys come from ../backend/.env (never committed).
+# Only the frontend is published (443). The api and db services have no "ports"
+# entry, so they are reachable on lab-net only.
 
 services:
-  # 1. Database container (Isolated inside lab-net, NOT published to host)
   db:
     image: postgres:15-alpine
     container_name: lab-db
     restart: unless-stopped
-    environment:
-      POSTGRES_DB: appdb
-      POSTGRES_USER: appuser
-      POSTGRES_PASSWORD: apppassword123
+    env_file:
+      - ../backend/.env          # POSTGRES_DB / POSTGRES_USER / POSTGRES_PASSWORD
     volumes:
       - db_data:/var/lib/postgresql/data
     networks:
       - lab-net
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # $$ = evaluated inside the container, from its own environment
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
-  # 2. Backend API container (Reaches db via service name 'db', NOT published to host)
   api:
     build:
       context: ../backend
       dockerfile: Dockerfile
     container_name: lab-api
     restart: unless-stopped
+    env_file:
+      - ../backend/.env          # DATABASE_URL (host "db"), JWT secret, AES key
     depends_on:
-      - db
-    environment:
-      APP_NAME: "Secure Full-Stack Web Application (Docker)"
-      ENV: "production"
-      HOST: "0.0.0.0"
-      PORT: 8000
-      LAB_IP_FALLBACK: "192.168.56.30"
-      DATABASE_URL: "postgresql://appuser:apppassword123@db:5432/appdb"
-      JWT_SECRET_KEY: "c88f3a97129b0ef0937a5482b4dc2e088192a54fb1d3920ef198a6311bc7e108"
-      AES_KEY_HEX: "f78a1bc40283e1c94410a56e01bcdef378902143ab56cd78ef0123456789abcd"
+      db:
+        condition: service_healthy
     networks:
       - lab-net
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
-  # 3. Frontend container (Debian-based Nginx, published 443:443 & 80:80)
   web:
     build:
       context: ../frontend
@@ -47,9 +54,8 @@ services:
       - api
     ports:
       - "443:443"
-      - "80:80"
     volumes:
-      - ./certs:/etc/ssl/lab:ro
+      - ../certs:/etc/ssl/lab:ro   # web.crt + web.key for bscs24056-docker
     networks:
       - lab-net
 

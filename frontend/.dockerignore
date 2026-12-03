@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.before_role_fix
+.env
+.env.*

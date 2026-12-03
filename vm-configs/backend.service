@@ -1,20 +1,36 @@
+# /etc/systemd/system/backend.service  (VM2: bscs24056-api)
+#
+# One-time setup:
+#   sudo useradd --system --home /opt/backend --shell /usr/sbin/nologin backend
+#   sudo chown -R root:backend /opt/backend
+#   sudo chmod 640 /opt/backend/.env        # secrets: readable by the service only
 [Unit]
 Description=FastAPI Secure Backend Application
-After=network.target postgresql.service
-Wants=postgresql.service
+# The lab IP must exist before uvicorn can bind to it.
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
 
 [Service]
 Type=simple
-User=ubuntu
+User=backend
+Group=backend
 WorkingDirectory=/opt/backend
 EnvironmentFile=/opt/backend/.env
-ExecStart=/opt/backend/venv/bin/uvicorn app.main:app --host 192.168.56.20 --port 8000 --proxy-headers --forwarded-allow-ips "*"
+# Listens on the lab IP only (not 0.0.0.0) and trusts X-Forwarded-* only from Nginx on VM1.
+ExecStart=/opt/backend/venv/bin/uvicorn app.main:app --host 192.168.56.20 --port 8000 --proxy-headers --forwarded-allow-ips 192.168.56.10 --no-server-header
 Restart=always
 RestartSec=5
 
 # Sandboxing & security hardening
-ProtectSystem=full
 NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target

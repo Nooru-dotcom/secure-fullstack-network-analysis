@@ -1,23 +1,20 @@
 FROM python:3.11-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    libpq-dev \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
+# All dependencies ship as wheels (psycopg2-binary), so no compiler is needed.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application source code inside the image
+# The source code lives in the image; nothing is mounted from the host.
 COPY app/ app/
 COPY run.py .
 
-# Create non-privileged user for security
-RUN useradd -m -u 1001 appuser && chown -R appuser:appuser /app
+# Run as a non-privileged user
+RUN useradd -m -u 1001 appuser
 USER appuser
 
 EXPOSE 8000

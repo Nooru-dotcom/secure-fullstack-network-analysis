@@ -1,19 +1,56 @@
 #!/usr/bin/env bash
-# db-setup.sh: Configures PostgreSQL strictly for 127.0.0.1 on VM2
-set -e
+# db-setup.sh: installs PostgreSQL on VM2 and restricts it to 127.0.0.1.
+#
+# The password is NOT stored in this file. Pass it through the environment:
+#   read -rs DB_PASSWORD && export DB_PASSWORD
+#   ./db-setup.sh
+# Use the same value in DATABASE_URL in /opt/backend/.env.
+set -euo pipefail
 
-sudo -u postgres psql << EOF
-CREATE DATABASE appdb;
-CREATE USER appuser WITH ENCRYPTED PASSWORD 'apppassword123';
-GRANT ALL PRIVILEGES ON DATABASE appdb TO appuser;
-ALTER DATABASE appdb OWNER TO appuser;
+DB_NAME="${DB_NAME:-appdb}"
+DB_USER="${DB_USER:-appuser}"
+
+if [ -z "${DB_PASSWORD:-}" ]; then
+    echo "DB_PASSWORD is not set. See the comment at the top of this script." >&2
+    exit 1
+fi
+
+sudo apt-get update
+sudo apt-get install -y postgresql
+
+# psql variables (:'pw', :"user") quote the values safely; nothing is built by
+# joining strings. The password is passed on stdin so it never shows up in ps.
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v db="$DB_NAME" -v usr="$DB_USER" << EOF
+\set pw '$(printf '%s' "$DB_PASSWORD" | sed "s/'/''/g")'
+SELECT format('CREATE ROLE %I LOGIN', :'usr')
+ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'usr') \gexec
+ALTER ROLE :"usr" WITH LOGIN PASSWORD :'pw';
+SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'usr')
+ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec
+REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+GRANT ALL PRIVILEGES ON DATABASE :"db" TO :"usr";
 EOF
 
-# Ensure PostgreSQL listens ONLY on 127.0.0.1
-PG_CONF=$(sudo find /etc/postgresql/ -name "postgresql.conf" | head -n 1)
-sudo sed -i "s/#listen_addresses = 'localhost'/listen_addresses = '127.0.0.1'/g" "$PG_CONF"
-sudo sed -i "s/listen_addresses = '\*'/listen_addresses = '127.0.0.1'/g" "$PG_CONF"
+PG_CONF=$(sudo -u postgres psql -tAc "SHOW config_file")
+PG_HBA=$(sudo -u postgres psql -tAc "SHOW hba_file")
+
+# Listen on the loopback address only (covers commented, '*' and any other value).
+sudo sed -i -E "s/^[#[:space:]]*listen_addresses[[:space:]]*=.*/listen_addresses = '127.0.0.1'/" "$PG_CONF"
+grep -q "^listen_addresses = '127.0.0.1'" "$PG_CONF" \
+    || echo "listen_addresses = '127.0.0.1'" | sudo tee -a "$PG_CONF" > /dev/null
+sudo sed -i -E "s/^[#[:space:]]*password_encryption[[:space:]]*=.*/password_encryption = scram-sha-256/" "$PG_CONF"
+
+# The application user may connect only from 127.0.0.1, with scram-sha-256.
+HBA_LINE="host    ${DB_NAME}    ${DB_USER}    127.0.0.1/32    scram-sha-256"
+sudo grep -qF "$HBA_LINE" "$PG_HBA" || echo "$HBA_LINE" | sudo tee -a "$PG_HBA" > /dev/null
 
 sudo systemctl restart postgresql
-echo "PostgreSQL setup complete. Bound to 127.0.0.1"
+
+# Re-set the password so it is stored as a scram-sha-256 verifier.
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v usr="$DB_USER" << EOF
+\set pw '$(printf '%s' "$DB_PASSWORD" | sed "s/'/''/g")'
+ALTER ROLE :"usr" WITH PASSWORD :'pw';
+EOF
+
+echo "PostgreSQL setup complete. Listening sockets (expect 127.0.0.1:5432 only):"
 sudo ss -tulnp | grep 5432

@@ -17,6 +17,6 @@ COPY ./nginx-docker.conf /etc/nginx/conf.d/default.conf
 # Copy production build assets
 COPY --from=build /app/dist /var/www/app
 
-EXPOSE 80 443
+EXPOSE 443
 
 CMD ["nginx", "-g", "daemon off;"]
