@@ -1,0 +1,51 @@
+##### bscs24056-api — Fri Dec  4 10:42:29 AM PKT 2026
+## hostnamectl
+ Static hostname: bscs24056-api
+       Icon name: computer-vm
+         Chassis: vm 🖴
+## ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+enp0s3           UP             10.0.2.15/24 fd17:625c:f037:2:447:a202:7155:2ace/64 fd17:625c:f037:2:a00:27ff:fe98:118c/64 fe80::a00:27ff:fe98:118c/64 
+enp0s8           UP             192.168.56.20/24 fe80::a00:27ff:fe95:985a/64 
+## netplan
+network:
+  version: 2
+  ethernets:
+    enp0s3:
+      dhcp4: true          # NAT adapter: package downloads & internet
+    enp0s8:
+      dhcp4: false         # Host-only private lab network
+      addresses:
+        - 192.168.56.20/24
+## ufw status verbose
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    192.168.56.1               # SSH from Admin Host
+8000/tcp                   ALLOW IN    192.168.56.10              # API traffic from VM1 only
+
+## ufw status numbered
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    192.168.56.1               # SSH from Admin Host
+[ 2] 8000/tcp                   ALLOW IN    192.168.56.10              # API traffic from VM1 only
+
+## listening sockets
+State Local Peer
+LISTEN 127.0.0.1:631 users:(("cupsd",pid=1060,fd=7))
+LISTEN 127.0.0.54:53 users:(("systemd-resolve",pid=10667,fd=17))
+LISTEN 0.0.0.0:22 users:(("sshd",pid=5000,fd=3),("systemd",pid=1,fd=94))
+LISTEN 192.168.56.20:8000 users:(("uvicorn",pid=22691,fd=13))
+LISTEN 127.0.0.53%lo:53 users:(("systemd-resolve",pid=10667,fd=15))
+LISTEN 127.0.0.1:5432 users:(("postgres",pid=21966,fd=6))
+LISTEN [::1]:631 users:(("cupsd",pid=1060,fd=6))
+LISTEN [::]:22 users:(("sshd",pid=5000,fd=4),("systemd",pid=1,fd=98))
+## services
+postgresql: active / enabled
+backend: active / enabled

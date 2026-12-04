@@ -1,0 +1,68 @@
+==========================================================
+   Project 01 Network & Security Test Suite -> 192.168.56.30
+==========================================================
+
+[1] Health check through the reverse proxy (shows which tier answered):
+{"status":"success","message":"healthy","data":{"hostname":"5531aea9845a","ip_address":"172.18.0.3","database_connected":true,"version":"v1"}}
+
+[2] HTTP (80): 301 redirect on VM1, closed on the Docker VM:
+HTTP 000 -> 
+port 80 not reachable
+
+[3] TLS: negotiated version/cipher, and TLS 1.1 must be refused:
+subject=CN=bscs24056-docker
+issuer=CN=bscs24056-docker
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+    Protocol  : TLSv1.3
+    Cipher    : TLS_AES_256_GCM_SHA384
+    Protocol  : TLSv1.3
+    Cipher    : TLS_AES_256_GCM_SHA384
+TLS 1.1 refused (expected)
+
+[4] Unauthenticated request (expect 401):
+GET /api/v1/records -> 401
+
+[5] Validation error (expect 400) and unknown route (expect 404):
+POST /auth/register bad body -> 400
+GET /api/v1/nope -> 404
+
+[6] Admin login: cookie flags (Secure, HttpOnly, SameSite):
+HTTP/1.1 200 OK
+set-cookie: access_token=<jwt redacted>; HttpOnly; Max-Age=900; Path=/; SameSite=strict; Secure
+GET /auth/me (admin)             -> 200
+GET /admin/records/raw (admin)   -> 200 (expect 200)
+
+[7] Ordinary user on an admin-only route (expect 403):
+GET /admin/records/raw (user)    -> 403
+
+[8] Login rate limit (5 r/m, burst 3): expect 401 x4, then 429:
+Attempt 1 -> HTTP 401
+Attempt 2 -> HTTP 401
+Attempt 3 -> HTTP 429
+Attempt 4 -> HTTP 429
+Attempt 5 -> HTTP 429
+Attempt 6 -> HTTP 429
+Attempt 7 -> HTTP 429
+Attempt 8 -> HTTP 429
+Attempt 9 -> HTTP 429
+Attempt 10 -> HTTP 429
+
+[9] Port scan of 192.168.56.30:
+Starting Nmap 7.991 ( https://nmap.org ) at 2026-12-04 11:19 +0500
+Nmap scan report for 192.168.56.30
+Host is up (0.0043s latency).
+
+PORT     STATE  SERVICE
+22/tcp   open   ssh
+80/tcp   closed http
+443/tcp  open   https
+5432/tcp closed postgresql
+8000/tcp closed http-alt
+MAC Address: 08:00:27:5F:92:28 (Oracle VirtualBox virtual NIC)
+
+Nmap done: 1 IP address (1 host up) scanned in 0.79 seconds
+
+==========================================================
+                 All Tests Completed
+==========================================================

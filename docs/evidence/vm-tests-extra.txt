@@ -1,0 +1,14 @@
+register        -> 201 (expect 201)
+user login      -> 200 (expect 200)
+[7] user GET /admin/records/raw -> 403 (expect 403)
+user create record -> 201 (expect 201)
+user list records (decrypted): {"status":"success","message":"","data":[{"id":1,"student_id":"BSCS-24056","full_name":"Test Student","cnic":"12345-1234567-1","phone":"+923001234567","department":"Computer Science","submitted_by":"labuser","created_at":"2026-12-04T05:41:47.956664"}]}
+admin login     -> 200 (expect 200)
+admin raw (ciphertext as stored): {"status":"success","message":"","data":{"accessed_by_admin":"admin","database_storage_audit":[{"id":1,"student_id":"BSCS-24056","full_name":"Test Student","encrypted_cnic_in_db":"09MDYq6B5NacypyFzLLk1mcuws79o5aDRTWmI8Nb5im4JtUYIwB+O0wLEQ==","encrypted_phone_in_db":"cQzC+Gd+plSzNE2KEoDeJt2uA8B82lts8OPFZttcN2XwjVU9x13Lr1U=","department":"Computer Science","submitted_by":"labuser"}],"users_credential_storage_audit":[{"username":"admin","bcrypt_hash_in_db":"$2b$12$******** (60 chars, redacted)","role":"admin"},{"usern
+security headers:
+Server: nginx
+Strict-Transport-Security: max-age=31536000
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
