@@ -1,0 +1,56 @@
+##### bscs24056-web — Fri Dec  4 04:47:27 AM PKT 2026
+## hostnamectl
+ Static hostname: bscs24056-web
+       Icon name: computer-vm
+         Chassis: vm 🖴
+## ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+enp0s3           UP             10.0.2.15/24 fd17:625c:f037:2:5a1b:e25f:304c:ee04/64 fd17:625c:f037:2:a00:27ff:fe7e:3550/64 fe80::a00:27ff:fe7e:3550/64 
+enp0s8           UP             192.168.56.10/24 fe80::a00:27ff:fec8:9bf2/64 
+## netplan
+network:
+  version: 2
+  ethernets:
+    enp0s3:
+      dhcp4: true          # NAT adapter: package downloads & internet
+    enp0s8:
+      dhcp4: false         # Host-only private lab network
+      addresses:
+        - 192.168.56.10/24
+## ufw status verbose
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    192.168.56.1               # SSH from Admin Host
+443/tcp                    ALLOW IN    Anywhere                   # HTTPS Client Traffic
+80/tcp                     ALLOW IN    Anywhere                   # HTTP Redirect
+443/tcp (v6)               ALLOW IN    Anywhere (v6)              # HTTPS Client Traffic
+80/tcp (v6)                ALLOW IN    Anywhere (v6)              # HTTP Redirect
+
+## ufw status numbered
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    192.168.56.1               # SSH from Admin Host
+[ 2] 443/tcp                    ALLOW IN    Anywhere                   # HTTPS Client Traffic
+[ 3] 80/tcp                     ALLOW IN    Anywhere                   # HTTP Redirect
+[ 4] 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # HTTPS Client Traffic
+[ 5] 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # HTTP Redirect
+
+## listening sockets
+State Local Peer
+LISTEN 0.0.0.0:443 users:(("nginx",pid=7905,fd=6),("nginx",pid=7904,fd=6))
+LISTEN 127.0.0.54:53 users:(("systemd-resolve",pid=377,fd=17))
+LISTEN 127.0.0.53%lo:53 users:(("systemd-resolve",pid=377,fd=15))
+LISTEN 127.0.0.1:631 users:(("cupsd",pid=1036,fd=7))
+LISTEN 0.0.0.0:22 users:(("sshd",pid=5121,fd=3),("systemd",pid=1,fd=111))
+LISTEN 0.0.0.0:80 users:(("nginx",pid=7905,fd=5),("nginx",pid=7904,fd=5))
+LISTEN [::1]:631 users:(("cupsd",pid=1036,fd=6))
+LISTEN [::]:22 users:(("sshd",pid=5121,fd=4),("systemd",pid=1,fd=112))
+## services
+nginx: active / enabled

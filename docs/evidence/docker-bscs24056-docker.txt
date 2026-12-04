@@ -1,0 +1,58 @@
+##### bscs24056-docker — Fri Dec  4 11:19:07 AM PKT 2026
+## docker ps
+NAMES     IMAGE                STATUS                        PORTS
+lab-web   docker-web           Up 43 seconds                 80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp
+lab-api   docker-api           Up 47 seconds                 8000/tcp
+lab-db    postgres:15-alpine   Up About a minute (healthy)   5432/tcp
+## docker network ls
+NETWORK ID     NAME      DRIVER    SCOPE
+163baca6b926   bridge    bridge    local
+61cc236f173a   host      host      local
+a1b1397f2083   lab-net   bridge    local
+d9d27ae2b33e   none      null      local
+## docker network inspect lab-net
+driver=bridge subnet=172.18.0.0/16 gw=172.18.0.1
+lab-web 172.18.0.4/16
+lab-api 172.18.0.3/16
+lab-db 172.18.0.2/16
+
+## name resolution from lab-web
+172.18.0.3      api
+172.18.0.2      db
+## ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+enp0s3           UP             10.0.2.15/24 fd17:625c:f037:2:f4e1:f4c4:309e:ccc2/64 fd17:625c:f037:2:a00:27ff:febf:4b5d/64 fe80::a00:27ff:febf:4b5d/64 
+enp0s8           UP             192.168.56.30/24 fe80::a00:27ff:fe5f:9228/64 
+docker0          DOWN           172.17.0.1/16 fe80::94c5:d3ff:fead:487e/64 
+br-a1b1397f2083  UP             172.18.0.1/16 fe80::60c7:c7ff:fe37:7868/64 
+veth691ad03@if2  UP             fe80::5cd6:31ff:fed2:ba36/64 
+vethff48a0c@if2  UP             fe80::90f5:e9ff:fe0d:cf9f/64 
+veth68d27e9@if2  UP             fe80::cc16:acff:fe26:12ff/64 
+## iptables nat DOCKER chain
+Chain DOCKER (2 references)
+ pkts bytes target     prot opt in     out     source               destination         
+    0     0 DNAT       6    --  !br-a1b1397f2083 *       0.0.0.0/0            0.0.0.0/0            tcp dpt:443 to:172.18.0.4:443
+## host listening sockets
+State Local Peer
+LISTEN 0.0.0.0:443 users:(("docker-proxy",pid=12336,fd=7))
+LISTEN 127.0.0.1:631 users:(("cupsd",pid=1120,fd=7))
+LISTEN 127.0.0.1:33495 users:(("containerd",pid=4301,fd=14))
+LISTEN 127.0.0.54:53 users:(("systemd-resolve",pid=405,fd=17))
+LISTEN 127.0.0.53%lo:53 users:(("systemd-resolve",pid=405,fd=15))
+LISTEN 0.0.0.0:22 users:(("sshd",pid=2812,fd=3),("systemd",pid=1,fd=341))
+LISTEN [::]:443 users:(("docker-proxy",pid=12361,fd=7))
+LISTEN [::]:22 users:(("sshd",pid=2812,fd=4),("systemd",pid=1,fd=342))
+LISTEN [::1]:631 users:(("cupsd",pid=1120,fd=6))
+## curl-equivalent https://localhost/api/v1/health
+{"status":"success","message":"healthy","data":{"hostname":"5531aea9845a","ip_address":"172.18.0.3","database_connected":true,"version":"v1"}}
+## api container: user / read-only rootfs
+uid=1001(appuser) gid=1001(appuser) groups=1001(appuser)
+ReadonlyRootfs=true CapDrop=[ALL]
+## ufw
+Status: inactive
+## api logs
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     172.18.0.1:0 - "GET /api/v1/health HTTP/1.1" 200 OK
